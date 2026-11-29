@@ -316,6 +316,44 @@ export const AppProvider = ({ children }) => {
     return newAcc;
   };
 
+  const updateAccount = (id, updatedFields) => {
+    setData(prev => ({
+      ...prev,
+      accounts: prev.accounts.map(acc => {
+        if (acc.id === id) {
+          return {
+            ...acc,
+            ...updatedFields,
+            name: updatedFields.name !== undefined ? updatedFields.name.trim() : acc.name,
+            balance: updatedFields.balance !== undefined ? Number(updatedFields.balance) : acc.balance
+          };
+        }
+        return acc;
+      })
+    }));
+    logAudit('ACCOUNT_UPDATED', `Updated account ${id}: ${updatedFields.name || ''}`);
+  };
+
+  const deleteAccount = (id) => {
+    setData(prev => ({
+      ...prev,
+      accounts: prev.accounts.filter(acc => acc.id !== id)
+    }));
+    logAudit('ACCOUNT_DELETED', `Deleted account ${id}`);
+  };
+
+  const topUpAccountCash = (id, amount, note = '') => {
+    const num = Number(amount);
+    if (!num || num <= 0) return;
+    setData(prev => ({
+      ...prev,
+      accounts: prev.accounts.map(acc =>
+        acc.id === id ? { ...acc, balance: (Number(acc.balance) || 0) + num } : acc
+      )
+    }));
+    logAudit('ACCOUNT_CASH_ADDED', `Added ৳${num.toLocaleString()} cash to account ${id}${note ? ` (${note})` : ''}`);
+  };
+
   // 1. Add Transaction
   const addTransaction = (newTxn) => {
     const voucherNo = newTxn.voucherNo || generateVoucherNumber(newTxn.type);
@@ -1657,6 +1695,9 @@ export const AppProvider = ({ children }) => {
         setSelectedVoucherForPrint,
         // Actions
         addAccount,
+        updateAccount,
+        deleteAccount,
+        topUpAccountCash,
         addTransaction,
         updateTransaction,
         deleteTransaction,

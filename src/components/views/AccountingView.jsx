@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   Receipt,
@@ -37,6 +37,9 @@ export const AccountingView = () => {
     addCategory,
     deleteCategory,
     addAccount,
+    updateAccount,
+    deleteAccount,
+    topUpAccountCash,
     pullFromGoogleSheet,
     syncToGoogleSheet,
     GSHEET_CONFIG,
@@ -45,7 +48,9 @@ export const AccountingView = () => {
     deleteTransaction,
     transferFunds,
     setActiveTab,
-    setSelectedVoucherForPrint
+    setSelectedVoucherForPrint,
+    deepLinkFilter,
+    setDeepLinkFilter
   } = useApp();
 
   const [activeFilter, setActiveFilter] = useState('all'); // all | income | expense | transfer
@@ -55,6 +60,19 @@ export const AccountingView = () => {
   const [selectedProjectId, setSelectedProjectId] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (deepLinkFilter && deepLinkFilter.tab === 'accounting') {
+      setAccountingMode('ledger');
+      if (deepLinkFilter.accountId !== undefined) {
+        setSelectedAccountId(deepLinkFilter.accountId);
+      }
+      if (deepLinkFilter.txnType !== undefined) {
+        setActiveFilter(deepLinkFilter.txnType);
+      }
+      setDeepLinkFilter(null);
+    }
+  }, [deepLinkFilter, setDeepLinkFilter]);
 
   // Modals state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -70,6 +88,10 @@ export const AccountingView = () => {
 
   // Dynamic Payment Method / Account Modal State
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [editingAccount, setEditingAccount] = useState(null);
+  const [topUpTarget, setTopUpTarget] = useState(null);
+  const [topUpAmount, setTopUpAmount] = useState('');
+  const [topUpNote, setTopUpNote] = useState('');
   const [accountFormData, setAccountFormData] = useState({
     name: '',
     type: 'bank',
@@ -77,6 +99,22 @@ export const AccountingView = () => {
     balance: '',
     branch: ''
   });
+
+  const handleEditAccountSubmit = (e) => {
+    e.preventDefault();
+    if (!editingAccount || !editingAccount.name.trim()) return;
+    updateAccount(editingAccount.id, editingAccount);
+    setEditingAccount(null);
+  };
+
+  const handleTopUpSubmit = (e) => {
+    e.preventDefault();
+    if (!topUpTarget || !topUpAmount || Number(topUpAmount) <= 0) return;
+    topUpAccountCash(topUpTarget.id, topUpAmount, topUpNote);
+    setTopUpTarget(null);
+    setTopUpAmount('');
+    setTopUpNote('');
+  };
 
   const handleAddAccountSubmit = (e) => {
     e.preventDefault();
@@ -359,20 +397,84 @@ export const AccountingView = () => {
         />
       ) : (
         <>
+          {/* Account Balances Section Header + Add New Account */}
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-400">
+              {language === 'bn' ? 'সক্রিয় ব্যাংক ও ক্যাশ অ্যাকাউন্ট সমূহ (ক্লিক করে ফিল্টার / এডিট / ক্যাশ যোগ করুন)' : 'Active Bank & Cash Accounts'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setAccountFormData({ name: '', type: 'bank', accountNumber: '', balance: '', branch: '' });
+                setShowAccountModal(true);
+              }}
+              className="flex items-center gap-1 text-[11px] font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-lg transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{language === 'bn' ? 'নতুন ব্যাংক / ক্যাশ যোগ' : 'Add Bank / Cash'}</span>
+            </button>
+          </div>
+
           {/* Account Balances Cards Row */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {data.accounts.map(acc => (
               <div
                 key={acc.id}
                 onClick={() => setSelectedAccountId(selectedAccountId === acc.id ? 'all' : acc.id)}
-                className={`cursor-pointer border rounded-xl p-3 transition-all ${selectedAccountId === acc.id
+                className={`cursor-pointer border rounded-xl p-3 transition-all flex flex-col justify-between gap-2 ${selectedAccountId === acc.id
                   ? 'bg-amber-500/10 border-amber-500/60 ring-1 ring-amber-500/30'
                   : 'bg-slate-800/80 border-slate-700/60 hover:border-slate-600'
                   }`}
               >
-                <div className="text-[11px] text-slate-400 truncate">{acc.name}</div>
-                <div className="text-sm font-bold text-white mt-1">{formatBDT(acc.balance)}</div>
-                <div className="text-[10px] text-slate-400 mt-0.5 truncate">{acc.accountNumber}</div>
+                <div>
+                  <div className="text-[11px] text-slate-300 font-semibold truncate">{acc.name}</div>
+                  <div className="text-sm font-bold text-white mt-0.5 font-mono">{formatBDT(acc.balance)}</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5 truncate">{acc.accountNumber}</div>
+                </div>
+
+                <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-slate-700/50" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTopUpTarget(acc);
+                      setTopUpAmount('');
+                      setTopUpNote('');
+                    }}
+                    className="flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 transition cursor-pointer"
+                    title={language === 'bn' ? 'এই অ্যাকাউন্টে ক্যাশ / টাকা যোগ করুন' : 'Add Cash / Top-up Balance'}
+                  >
+                    <Plus className="w-2.5 h-2.5" />
+                    <span>{language === 'bn' ? 'ক্যাশ' : 'Cash'}</span>
+                  </button>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditingAccount({ ...acc })}
+                      className="p-1 rounded bg-amber-500/15 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/30 transition cursor-pointer"
+                      title={language === 'bn' ? 'অ্যাকাউন্ট এডিট করুন' : 'Edit Account'}
+                    >
+                      <Edit2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (data.accounts.length <= 1) {
+                          alert(language === 'bn' ? 'সর্বনিম্ন একটি অ্যাকাউন্ট থাকতে হবে!' : 'At least one account must remain!');
+                          return;
+                        }
+                        if (window.confirm(language === 'bn' ? `আপনি কি নিশ্চিত "${acc.name}" অ্যাকাউন্টটি ডিলিট করতে চান?` : `Delete account "${acc.name}"?`)) {
+                          if (selectedAccountId === acc.id) setSelectedAccountId('all');
+                          deleteAccount(acc.id);
+                        }
+                      }}
+                      className="p-1 rounded bg-rose-500/15 hover:bg-rose-600 text-rose-400 hover:text-white border border-rose-500/30 transition cursor-pointer"
+                      title={language === 'bn' ? 'অ্যাকাউন্ট ডিলিট করুন' : 'Delete Account'}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
               </div>
             ))}
           </div>
@@ -1309,6 +1411,178 @@ export const AccountingView = () => {
                   className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-lg transition"
                 >
                   {language === 'bn' ? 'অ্যাকাউন্ট যুক্ত করুন' : 'Save Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Existing Bank / Cash Account */}
+      {editingAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <Edit2 className="w-4 h-4 text-amber-400" />
+                <span>{language === 'bn' ? 'অ্যাকাউন্ট তথ্য এডিট করুন' : 'Edit Bank / Cash Account'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingAccount(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditAccountSubmit} className="p-5 space-y-4 text-xs">
+              <div>
+                <label className="block text-slate-400 mb-1 font-medium">
+                  {language === 'bn' ? 'অ্যাকাউন্ট / ব্যাংকের নাম *' : 'Account / Bank Name *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingAccount.name}
+                  onChange={(e) => setEditingAccount(p => ({ ...p, name: e.target.value }))}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-medium focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-400 mb-1 font-medium">
+                    {language === 'bn' ? 'অ্যাকাউন্ট ধরন' : 'Account Type'}
+                  </label>
+                  <select
+                    value={editingAccount.type || 'bank'}
+                    onChange={(e) => setEditingAccount(p => ({ ...p, type: e.target.value }))}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-400"
+                  >
+                    <option value="bank">{language === 'bn' ? 'ব্যাংক অ্যাকাউন্ট (Bank)' : 'Bank Account'}</option>
+                    <option value="mobile_banking">{language === 'bn' ? 'মোবাইল ব্যাংকিং' : 'Mobile Banking'}</option>
+                    <option value="cash">{language === 'bn' ? 'ক্যাশ ইন হ্যান্ড (Cash)' : 'Cash in Hand'}</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1 font-medium">
+                    {language === 'bn' ? 'অ্যাকাউন্ট / রেফারেন্স নম্বর' : 'Account / Ref No.'}
+                  </label>
+                  <input
+                    type="text"
+                    value={editingAccount.accountNumber || ''}
+                    onChange={(e) => setEditingAccount(p => ({ ...p, accountNumber: e.target.value }))}
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1 font-medium">
+                  {language === 'bn' ? 'বর্তমান ব্যালেন্স (Balance ৳)' : 'Current Balance (BDT)'}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={editingAccount.balance}
+                  onChange={(e) => setEditingAccount(p => ({ ...p, balance: e.target.value }))}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingAccount(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
+                >
+                  {language === 'bn' ? 'বাতিল' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shadow-lg transition"
+                >
+                  {language === 'bn' ? 'আপডেট সেভ করুন' : 'Update Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Quick Add Cash / Deposit to Account */}
+      {topUpTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <Plus className="w-4 h-4 text-emerald-400" />
+                <span>{language === 'bn' ? 'ক্যাশ / ব্যালেন্স যোগ করুন' : 'Add Cash / Deposit'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTopUpTarget(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleTopUpSubmit} className="p-5 space-y-4 text-xs">
+              <div className="bg-slate-800/70 border border-slate-700 rounded-xl p-3">
+                <div className="text-slate-400">{language === 'bn' ? 'নির্বাচিত অ্যাকাউন্ট:' : 'Selected Account:'}</div>
+                <div className="text-sm font-bold text-white mt-0.5">{topUpTarget.name}</div>
+                <div className="text-[11px] text-emerald-400 font-mono mt-0.5">
+                  {language === 'bn' ? 'বর্তমান ব্যালেন্স:' : 'Current Balance:'} {formatBDT(topUpTarget.balance)}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1 font-medium">
+                  {language === 'bn' ? 'কত টাকা যোগ করবেন? (৳) *' : 'Amount to Add (BDT) *'}
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  step="any"
+                  required
+                  autoFocus
+                  placeholder="e.g. 50000"
+                  value={topUpAmount}
+                  onChange={(e) => setTopUpAmount(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1 font-medium">
+                  {language === 'bn' ? 'নোট / বিবরণ (ঐচ্ছিক)' : 'Note (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  placeholder={language === 'bn' ? 'যেমন: মালিকের ক্যাপিটাল / নতুন জমা' : 'e.g. Capital deposit'}
+                  value={topUpNote}
+                  onChange={(e) => setTopUpNote(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setTopUpTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
+                >
+                  {language === 'bn' ? 'বাতিল' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-lg transition"
+                >
+                  {language === 'bn' ? '+ টাকা যোগ করুন' : '+ Add Cash'}
                 </button>
               </div>
             </form>
