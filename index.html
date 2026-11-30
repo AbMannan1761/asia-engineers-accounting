@@ -7,7 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="AE Accounting" />
-    <link rel="apple-touch-icon" href="./images/asia_engineers_logo.png" />
+    <meta name="theme-color" content="#07192f" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./images/apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.json" />
     <title>ASIA ENGINEERS - Accounting & Project Management</title>
     
@@ -31,5 +32,12 @@
   </head>
   <body class="bg-slate-900 text-slate-100 font-sans antialiased selection:bg-amber-500 selection:text-slate-950">
     <div id="root"></div>
+    <script>
+      if ('serviceWorker' in navigator && !window.Capacitor) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    </script>
   </body>
 </html>
