@@ -1,21 +1,24 @@
 {
   "short_name": "AE Accounting",
-  "name": "Asia Engineers Accounting & Project Management",
+  "name": "ASIA ENGINEERS - Accounting & Project Management ERP",
   "icons": [
     {
-      "src": "./images/asia_engineers_logo.png",
+      "src": "./images/icon-192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any maskable"
     },
     {
-      "src": "./images/asia_engineers_logo.png",
+      "src": "./images/icon-512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "any maskable"
     }
   ],
   "start_url": "./index.html",
-  "background_color": "#0b192c",
-  "theme_color": "#0b192c",
+  "scope": "./",
+  "background_color": "#07192f",
+  "theme_color": "#07192f",
   "display": "standalone",
   "orientation": "portrait-primary"
 }
